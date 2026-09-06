@@ -1,0 +1,29 @@
+# Build-context allowlist: secrets, databases, local mail, Git and node_modules
+# are excluded even before files are sent to the Docker daemon.
+**
+!Dockerfile
+!.dockerignore
+!package.json
+!package-lock.json
+!index.html
+!tsconfig.json
+!vite.config.ts
+!src/
+!src/**
+!public/
+!public/**
+!server/
+!server/index.mjs
+!server/platform.mjs
+!server/openclaw.mjs
+!server/diagnostics.mjs
+!server/client-ip.mjs
+# These exclusions also cover accidentally placed private files in src/public.
+**/.env
+**/.env.*
+**/*.sqlite
+**/*.sqlite-*
+**/node_modules
+**/data
+**/private-outbox
+**/dev-mail

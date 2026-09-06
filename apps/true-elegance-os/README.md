@@ -51,6 +51,7 @@ npm test
 - [OpenClaw 云端及多模态接入](docs/openclaw-integration.md)
 - [注册前店铺诊断及证据边界](docs/diagnostics.md)
 - [本地测试与验收记录](docs/verification.md)
+- [部署运行包与尚未完成的上线条件](docs/deployment.md)
 - [产品定义与 MVP](产品定义与MVP.md)
 - [市场与集成核查](市场与集成核查.md)
 

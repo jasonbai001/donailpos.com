@@ -1,63 +1,64 @@
 # True Elegance OS 接管准备
 
-核查日期：2026-09-05。
+记录日期：2026-09-06 UTC。
 
-用户确认主仓库：https://github.com/jasonbai001/donailpos.com
+## 已确认的仓库与部署目标
 
-原始版本：`51b44741d3d783cb76fd7f056f81500d63ddf974`。
+- 主仓库：[jasonbai001/donailpos.com](https://github.com/jasonbai001/donailpos.com)。仓库名保持不变。
+- 用户选定的新应用部署域名：**lovenailpos.com**。已停止查找 donailpos.com 的原 Bolt 账户；该域名不再是本次部署目标。
+- Bolt 已成功登录。个人账户的 **Settings → Cloud → Your domains** 当前只列出 `lovenailpos.com`，关联项目为 **Nail Salon POS System**：[打开原项目](https://bolt.new/~/sb1-aamtdh6b)。
+- `lovenailpos.com` 注册日期为 2026-02-27，到期日期为 2027-02-27。现有网站仍为原 POS，尚未切换到 True Elegance OS。
+- Render 已成功登录。现有服务属于其他项目；新的 OS 服务创建表单正在准备，**尚未提交创建**。
 
-本地准备分支：`codex/true-elegance-os-takeover`。
+## 代码保留与本地准备
 
-## 已找到的代码
+原始主分支版本为 `51b44741d3d783cb76fd7f056f81500d63ddf974`。部署版本在 `codex/true-elegance-os-takeover` 分支维护，初次独立应用导入提交为 `fc61645`。Render 应从该分支构建，主分支仍保留原 POS。
 
-| 内容 | 仓库位置 | 当前判断 |
+| 内容 | 仓库位置 | 当前状态 |
 | --- | --- | --- |
-| 原 POS 前端 | `src/App.tsx`、`src/pages/`、`src/components/` | React + Vite + TypeScript，含收银、订单、员工、会员、预约等 |
-| 原系统数据库连接代码 | `src/lib/supabase.ts` | 从 `VITE_SUPABASE_URL`、`VITE_SUPABASE_ANON_KEY` 读取配置；变量名不能证明实际数据库项目归属 |
-| 原系统数据库结构和函数 | `supabase/migrations/` | 14 个迁移文件；源代码不等于数据库内的实际顾客/订单数据或当前线上配置 |
-| 新 True Elegance OS | `apps/true-elegance-os/` | 完整独立应用；保留原 POS 的代码、构建配置和迁移 |
+| 原 POS 前端 | `src/` | React + Vite + TypeScript；保留原文件及构建配置 |
+| 原数据库连接 | `src/lib/supabase.ts` | Supabase 配置变量引用；没有据此认定实际数据库的归属或数据内容 |
+| 原数据库迁移 | `supabase/migrations/` | 原迁移文件保持不变；这些文件不是实际顾客、订单数据备份 |
+| True Elegance OS | `apps/true-elegance-os/` | 独立应用，包含前端及 Node 服务端；新增部署配置在此目录准备 |
 
-新应用的本地检查：
+当前部署修改后的生产构建及 118 项自动检查全部通过；已验证 `npm ci --include=dev` 后的构建流程。导入排除了实际 `.env`、运行数据库、验证邮件、依赖目录及构建产物。
 
 ```sh
 cd apps/true-elegance-os
-npm ci
+npm ci --include=dev
 npm run build
 npm test
 ```
 
-复制后的生产构建通过，104 项自动检查通过。导入时排除了实际 `.env`、运行数据库、验证邮件、依赖目录及构建产物。
+## 备份边界
 
-## 线上网站与仓库尚不一致
+本地已保存原仓库 Git bundle，并完成 `git bundle verify`；已保存现有 `lovenailpos.com` 的公开静态文件清单及 DNS 快照。这些备份用于保留代码和记录切换前状态。
 
-`https://donailpos.com/` 当前返回标题 `True Elegance Nail & Spa | Harrison, NY`，包含顾客官网的首页、预约、作品和服务路由。公开构建使用 React Router。
+Bolt 源码 ZIP 下载已触发，但尚未取得下载文件。**实际 Supabase 数据库尚未导出，也未修改**。公开静态文件、Git bundle 和 SQL 迁移文件均不能替代实际数据库备份。
 
-本仓库的网页标题是 `Nail Salon POS System`，入口为 POS 登录，随后是收银、订单等模块。当前主分支不能据仓库名认定为线上版本；GitHub 源码权限也不等于已有该域名的发布权限。
+## 拟定的 Render 部署配置
 
-公开 HTTP 标识为 Netlify，DNS 也有 Netlify 管理痕迹。当前连接的 `bminglu@gmail.com` Netlify 账户可见 7 个项目，其中没有此站点。该网站可能在另一个团队/账户或由 Bolt 管理，尚未确认。浏览器的 Bolt 页面目前需要登录。
+| 配置 | 准备值 |
+| --- | --- |
+| 服务类型 | 原生 Node Web Service，单实例 |
+| Node 版本 | `24.18.0` |
+| 区域 | Virginia |
+| 计算资源 | 0.5 CPU / 512 MB，$7/月 |
+| 持久盘 | 1 GB，$0.25/月，用于应用 SQLite 及持久文件 |
+| 基础资源预算 | **$7.25/月**；以创建页面最终显示为准 |
 
-需要从原 Bolt 项目 **Settings → Domains & Hosting** 确认原项目、托管管理链接、站点 ID 和域名绑定，再记录当前生产版本用于回滚。该入口是部署所需的管理信息，不需要在聊天里发送密码或服务密钥。
+该预算不含独立 OpenClaw 服务、模型 API、税、域名续费及超量流量/构建等费用。Render 的 TLS 证书免费，自定义域名按工作区额度计算。持久盘限制为单实例，重新部署会有短暂停机。
 
-## 建议的上线安排（待确认）
+新应用必须同时运行 Node API 和持久化存储；仅上传 `dist/` 不能提供注册、租户、诊断及顾客请求等服务。邮件发送与域名验证、Stripe 账户及 Webhook、各租户独立 OpenClaw Gateway 和模型 API 的实际连接仍未就绪，不能据代码存在宣称已开通这些能力。
 
-- `donailpos.com` 继续作为顾客官网。
-- `app.donailpos.com` 作为 True Elegance OS 店主工作区及注册前诊断入口。
-- 若用户选择整体替换根域名，则先取得当前线上版本的源文件或可回滚部署，再按该决定安排路由。
+截至本记录，未创建新 Render 服务、未部署新应用、未改动 DNS、未切换旧 POS，也未操作真实业务数据库。部署细节见 `apps/true-elegance-os/docs/deployment.md`。
 
-## 新应用后端部署条件
+## 官方参考
 
-新应用包含 `server/index.mjs`、账户/租户/订阅逻辑、公开顾客请求接口、诊断服务及 OpenClaw 桥接。当前服务使用 Node.js 24 的 SQLite 与持久化文件。把 `dist/` 上传到静态托管不能运行这些 API。
-
-可行的第一阶段是为新应用使用独立 Node.js 24 服务、持久化磁盘及 HTTPS 反向代理；或者在确认托管目标后将账户和业务存储改造成适用的托管数据库/函数实现。现有 POS 的 Supabase 数据应先核查和备份，再决定关联或迁移；不能把 SQL 文件直接当作现有业务数据导入。
-
-邮件验证、Stripe 账户/Webhook、各租户独立 OpenClaw Gateway 的实际配置仍需接入。配置指南见 `apps/true-elegance-os/docs/`。原 POS 的数据库权限和登录方式是单店原型实现，不能直接作为新 SaaS 的租户隔离边界。
-
-当前准备仅在本机，未推送分支、修改生产部署、改动 DNS 或操作真实数据库。
-
-相关官方说明：
-
+- [Bolt 域名与关联项目入口](https://support.bolt.new/cloud/domains)
 - [Bolt 导出源码](https://support.bolt.new/building/using-bolt/projects-files)
-- [Bolt GitHub 同步与分支](https://support.bolt.new/integrations/git)
-- [Bolt 数据库及独立版本恢复边界](https://support.bolt.new/cloud/database)
-- [Bolt 域名与托管管理](https://support.bolt.new/integrations/netlify)
-- [Netlify Functions 的临时运行环境](https://docs.netlify.com/build/functions/overview/)
+- [Render Node 版本设置](https://render.com/docs/node-version)
+- [Render 实例价格](https://render.com/articles/render-vs-railway)
+- [Render 持久盘费用](https://render.com/articles/how-much-does-cloud-application-hosting-cost-for-small-businesses)
+- [Render 持久盘限制](https://render.com/docs/disks)
+- [Render TLS](https://render.com/docs/tls)

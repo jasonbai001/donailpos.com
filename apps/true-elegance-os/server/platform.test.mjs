@@ -121,6 +121,30 @@ test('register creates a pending tenant, case-insensitive unique email, and hash
   assert.equal(duplicate.json.error.code, 'email_registered');
 });
 
+test('Render registration limits separate real clients and reject malformed proxy addresses', async t => {
+  const h = await fixture(t, { env: { TRUSTED_PROXY_MODE: 'render' } });
+  const attempt = headers => h.request('/api/auth/register', { method: 'POST', data: {}, headers });
+  for (let index = 0; index < 10; index++) assert.equal((await attempt({ 'CF-Connecting-IP': '192.0.2.10' })).status, 400);
+  assert.equal((await attempt({ 'CF-Connecting-IP': '192.0.2.10', 'X-Forwarded-For': '198.51.100.4' })).status, 429);
+  assert.equal((await attempt({ 'CF-Connecting-IP': '192.0.2.11' })).status, 400);
+  for (const value of ['invalid', '192.0.2.10, 192.0.2.11', '192.0.2.10:443']) {
+    const response = await attempt({ 'CF-Connecting-IP': value });
+    assert.equal(response.status, 400);
+    assert.equal(response.json.error.code, 'invalid_client_ip_header');
+  }
+});
+
+test('registration ignores spoofed forwarding headers by default and on Render missing-header fallback', async t => {
+  for (const mode of ['none', 'render']) {
+    const h = await fixture(t, { env: { TRUSTED_PROXY_MODE: mode } });
+    const attempt = index => h.request('/api/auth/register', {
+      method: 'POST', data: {}, headers: { 'X-Forwarded-For': `192.0.2.${index}`, ...(mode === 'none' ? { 'CF-Connecting-IP': `192.0.2.${index}` } : {}) },
+    });
+    for (let index = 1; index <= 10; index++) assert.equal((await attempt(index)).status, 400);
+    assert.equal((await attempt(11)).status, 429);
+  }
+});
+
 test('email verification begins exactly 7 × 24 hours of trial, is single-use, and cannot extend trial', async (t) => {
   const h = await fixture(t);
   const registration = await h.register();

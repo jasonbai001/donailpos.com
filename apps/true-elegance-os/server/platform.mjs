@@ -3,6 +3,7 @@ import { createHash, createHmac, randomBytes, randomUUID, scrypt, timingSafeEqua
 import { promisify } from 'node:util';
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { createClientIpResolver } from './client-ip.mjs';
 
 const deriveKey = promisify(scrypt);
 const DAY = 86_400_000;
@@ -98,6 +99,7 @@ export function verifyStripeSignature(raw, signature, secret, now = Date.now()) 
  */
 export function createPlatform(options = {}) {
   const env = options.env || process.env;
+  const resolveClientIp = createClientIpResolver(env);
   const now = options.now || Date.now;
   const fetcher = options.fetch || globalThis.fetch;
   const production = env.NODE_ENV === 'production';
@@ -183,6 +185,15 @@ export function createPlatform(options = {}) {
       if (item.hits >= maximum) fail(429, 'rate_limited', 'Too many attempts. Please wait and try again.');
       db.prepare('UPDATE rate_limits SET hits=hits+1 WHERE key=?').run(hashed);
     }
+  }
+
+  function clientIp(req) {
+    const ip = resolveClientIp(req);
+    if (ip === null) {
+      req.resume();
+      fail(400, 'invalid_client_ip_header', 'The trusted client address header is invalid.');
+    }
+    return ip;
   }
 
   function assertSameOrigin(req) {
@@ -443,7 +454,7 @@ export function createPlatform(options = {}) {
     catch { fail(400, 'invalid_request', 'Invalid campaign link.'); }
     if (!/^[a-f0-9-]{36}$/i.test(tenantId) || campaignId.length > 160 || /[\/\u0000-\u001f]/u.test(campaignId)) fail(404, 'campaign_not_found', 'This campaign is unavailable.');
     const action = match[3];
-    const ip = req.socket?.remoteAddress || 'unknown';
+    const ip = clientIp(req);
     rateLimit(`public-ip:${ip}`, 300);
     if (!action && req.method === 'GET') {
       const current = publicCampaign(tenantId, campaignId);
@@ -519,7 +530,7 @@ export function createPlatform(options = {}) {
       if (path === '/api/billing/webhook' && req.method === 'POST') { await stripeWebhook(req, res); return true; }
       assertSameOrigin(req);
       if (path.startsWith('/api/public/')) { await handlePublic(req, res, url); return true; }
-      const ip = req.socket?.remoteAddress || 'unknown';
+      const ip = clientIp(req);
       if (path.startsWith('/api/auth/')) rateLimit(`auth-ip:${ip}`, 90);
       if (path === '/api/auth/me' && req.method === 'GET') { json(res, 200, requireAuth(req)); return true; }
       if (path === '/api/auth/register' && req.method === 'POST') {
@@ -694,5 +705,13 @@ export function createPlatform(options = {}) {
     return true;
   }
 
-  return { handle, getAuth, requireEntitlement, assertSameOrigin, close() { closed = true; db.close(); } };
+  return {
+    handle, getAuth, requireEntitlement, assertSameOrigin,
+    isReady() {
+      if (closed) return false;
+      try { return db.prepare('SELECT 1 AS ready FROM sqlite_schema LIMIT 1').get()?.ready === 1; }
+      catch { return false; }
+    },
+    close() { closed = true; db.close(); },
+  };
 }

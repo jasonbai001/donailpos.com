@@ -56,6 +56,50 @@ function transport({ html = fixture, status = 200, headers = {}, chunks, stall =
   return state;
 }
 
+test('Render diagnostic quotas separate client addresses and never use XFF as identity', async t => {
+  const h = await serve(t, { env: { TRUSTED_PROXY_MODE: 'render' } });
+  const attempt = headers => h.send(input, { headers });
+  for (let index = 0; index < 5; index++) assert.equal((await attempt({ 'CF-Connecting-IP': '192.0.2.10' })).status, 200);
+  assert.equal((await attempt({ 'CF-Connecting-IP': '192.0.2.10', 'X-Forwarded-For': '198.51.100.5' })).status, 429);
+  assert.equal((await attempt({ 'CF-Connecting-IP': '192.0.2.11' })).status, 200);
+  for (let index = 0; index < 5; index++) assert.equal((await attempt({ 'X-Forwarded-For': `192.0.2.${index}` })).status, 200);
+  assert.equal((await attempt({ 'X-Forwarded-For': '192.0.2.30' })).status, 429);
+});
+
+test('diagnostics reject duplicate and malformed Render headers before evaluating a shop', async t => {
+  const h = await serve(t, { env: { TRUSTED_PROXY_MODE: 'render' } });
+  for (const value of ['192.0.2.10, 192.0.2.11', 'invalid', '2001:db8::1%eth0']) {
+    const response = await h.send(input, { headers: { 'CF-Connecting-IP': value } });
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).error.code, 'invalid_client_ip_header');
+  }
+  const duplicate = await new Promise((resolve, reject) => {
+    const req = http.request(h.url, {
+      method: 'POST', headers: {
+        Origin: 'http://127.0.0.1:5173', 'Content-Type': 'application/json',
+        'CF-Connecting-IP': ['192.0.2.10', '192.0.2.10'],
+      },
+    }, res => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', chunk => { body += chunk; });
+      res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(body) }));
+    });
+    req.on('error', reject);
+    req.end(JSON.stringify(input));
+  });
+  assert.equal(duplicate.status, 400);
+  assert.equal(duplicate.body.error.code, 'invalid_client_ip_header');
+});
+
+test('default diagnostics ignore caller-controlled CF and XFF headers', async t => {
+  const h = await serve(t);
+  for (let index = 0; index < 5; index++) {
+    assert.equal((await h.send(input, { headers: { 'CF-Connecting-IP': `192.0.2.${index}`, 'X-Forwarded-For': `198.51.100.${index}` } })).status, 200);
+  }
+  assert.equal((await h.send(input, { headers: { 'CF-Connecting-IP': '192.0.2.30' } })).status, 429);
+});
+
 test('input allows only the bounded business schema and public HTTPS URLs', () => {
   assert.deepEqual(validateDiagnosticsInput({ ...input, studioName: ' Sunday Nail Studio ', website: 'https://example.com/#intro' }), { ...input, website: 'https://example.com/' });
   for (const website of ['http://example.com', 'https://user:password@example.com', 'https://example.com:8443', 'https://localhost', 'https://127.0.0.1', 'https://2130706433', 'https://0x7f000001', 'https://[::1]', 'https://[::ffff:127.0.0.1]', 'https://169.254.169.254/latest/meta-data', 'https://metadata.google.internal', 'https://192.168.1.2', 'file:///etc/passwd', 'https://example.com\\@127.0.0.1']) {

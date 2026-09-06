@@ -1,0 +1,41 @@
+# Local review template only: applying this creates paid compute and disk.
+# Select this file at apps/true-elegance-os/render.yaml in the repository.
+# Check the service name is unused before applying; no existing service is linked.
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+services:
+  - type: web
+    name: true-elegance-os
+    runtime: node
+    rootDir: apps/true-elegance-os
+    region: virginia
+    plan: 0.5c-512mb
+    numInstances: 1
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --include=dev --no-audit --no-fund && npm run build
+    startCommand: node server/index.mjs
+    healthCheckPath: /readyz
+    disk:
+      name: true-elegance-data
+      mountPath: /var/lib/true-elegance
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "24.18.0"
+      - key: NODE_ENV
+        value: production
+      - key: TRUSTED_PROXY_MODE
+        value: render
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: "5174"
+      - key: PLATFORM_DB_PATH
+        value: /var/lib/true-elegance/platform.sqlite
+      - key: APP_ORIGIN
+        value: https://lovenailpos.com
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: OPENCLAW_TENANT_AGENTS
+        value: "{}"

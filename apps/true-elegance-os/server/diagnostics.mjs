@@ -3,6 +3,7 @@ import { lookup as dnsLookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { isPublicAddress } from './openclaw.mjs';
+import { createClientIpResolver } from './client-ip.mjs';
 
 const BODY_LIMIT = 8 * 1024;
 const HTML_LIMIT = 1024 * 1024;
@@ -17,6 +18,7 @@ const ERROR_MESSAGES = {
   address_blocked: 'This website address is not available for public website checks.',
   origin_rejected: 'This request must come from the configured application.',
   invalid_configuration: 'The diagnostics service origin is not configured correctly.',
+  invalid_client_ip_header: 'The trusted client address header is invalid.',
   unsupported_media_type: 'Use application/json.',
   invalid_json: 'The request body must be valid JSON.',
   payload_too_large: 'Business details must fit within 8 KB.',
@@ -386,8 +388,8 @@ function sendJson(res, status, body) {
 
 // Dependency overrides are only for deterministic tests; never set by request data.
 export function createDiagnosticsHandler({ env = process.env, fetchWebsite = fetchPublicHomepage, now = () => Date.now() } = {}) {
-  let origins, configError, active = 0;
-  try { origins = configuredOrigins(env); } catch { configError = true; }
+  let origins, resolveClientIp, configError, active = 0;
+  try { origins = configuredOrigins(env); resolveClientIp = createClientIpResolver(env); } catch { configError = true; }
   const rates = new Map();
   return async (req, res) => {
     let pathname;
@@ -412,8 +414,8 @@ export function createDiagnosticsHandler({ env = process.env, fetchWebsite = fet
       if (req.method !== 'POST') { res.setHeader('Allow', 'POST, OPTIONS'); throw new DiagnosticError('method_not_allowed', 405); }
       const timestamp = now();
       for (const [ip, state] of rates) if (timestamp >= state.until) rates.delete(ip);
-      // Do not trust client-controlled forwarding headers for an anonymous rate limit.
-      const ip = req.socket.remoteAddress || 'unknown';
+      const ip = resolveClientIp(req);
+      if (ip === null) throw new DiagnosticError('invalid_client_ip_header', 400);
       const rate = rates.get(ip) || { count: 0, until: timestamp + RATE_WINDOW };
       if (rate.count >= RATE_LIMIT || !rates.has(ip) && rates.size >= 10_000) {
         res.setHeader('Retry-After', String(Math.max(1, Math.ceil((rate.until - timestamp) / 1000))));
